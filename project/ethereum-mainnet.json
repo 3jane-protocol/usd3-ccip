@@ -1,9 +1,13 @@
 {
   "addresses": {
     "active": {
-      "token": "0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc"
+      "lockBox": "0xC098D45ACAe1150070E2ffeAc3815dF754A76e3c",
+      "token": "0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc",
+      "tokenPool": "0x99713CC4426A1a714a0407a1854D1716793284E1"
     },
     "deployments": {
+      "USD3_LockBox": "0xC098D45ACAe1150070E2ffeAc3815dF754A76e3c",
+      "USD3_LockReleaseTokenPool_2.0.0": "0x99713CC4426A1a714a0407a1854D1716793284E1",
       "USD3_Token": "0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc"
     }
   },
