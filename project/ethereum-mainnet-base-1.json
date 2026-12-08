@@ -1,12 +1,12 @@
 {
   "addresses": {
     "active": {
-      "token": "0x6340d004879EB7F3FF68ee45E008b543E59aCAf0",
-      "tokenPool": "0x1121C00405bEE0937a31e9be02FA570dD9fFDC4e"
+      "token": "0x827acF60f3A21d9193469107873e23Dfdda425dA",
+      "tokenPool": "0x4aD2cB8EBE37737db564ab9811b00ba4bc1e1e47"
     },
     "deployments": {
-      "USD3_BurnMintTokenPool_2.0.0": "0x1121C00405bEE0937a31e9be02FA570dD9fFDC4e",
-      "USD3_Token": "0x6340d004879EB7F3FF68ee45E008b543E59aCAf0"
+      "USD3_BurnMintTokenPool_2.0.0": "0x4aD2cB8EBE37737db564ab9811b00ba4bc1e1e47",
+      "USD3_Token": "0x827acF60f3A21d9193469107873e23Dfdda425dA"
     }
   },
   "lanes": {
