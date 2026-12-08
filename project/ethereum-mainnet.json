@@ -9,12 +9,12 @@
   },
   "lanes": {
     "ethereum-mainnet-base-1": {
-      "capacity": "1000000000000",
+      "capacity": "5000000000000",
       "inbound": {
-        "capacity": "1100000000000",
-        "rate": "12731481"
+        "capacity": "5500000000000",
+        "rate": "27500000"
       },
-      "rate": "11574074",
+      "rate": "25000000",
       "remoteSelector": "15971525489660198786"
     }
   },
