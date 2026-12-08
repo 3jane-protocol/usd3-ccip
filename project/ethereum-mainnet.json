@@ -1,0 +1,23 @@
+{
+  "addresses": {
+    "active": {
+      "token": "0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc"
+    },
+    "deployments": {
+      "USD3_Token": "0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc"
+    }
+  },
+  "lanes": {
+    "ethereum-mainnet-base-1": {
+      "capacity": "1000000000000",
+      "inbound": {
+        "capacity": "1100000000000",
+        "rate": "12731481"
+      },
+      "rate": "11574074",
+      "remoteSelector": "15971525489660198786"
+    }
+  },
+  "roles": {},
+  "schema": 3
+}

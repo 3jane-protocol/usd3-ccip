@@ -1,0 +1,19 @@
+{
+  "addresses": {
+    "active": {},
+    "deployments": {}
+  },
+  "lanes": {
+    "ethereum-mainnet": {
+      "capacity": "1000000000000",
+      "inbound": {
+        "capacity": "1100000000000",
+        "rate": "12731481"
+      },
+      "rate": "11574074",
+      "remoteSelector": "5009297550715157269"
+    }
+  },
+  "roles": {},
+  "schema": 3
+}
