@@ -10,8 +10,18 @@ import {BaseERC20} from "@chainlink/contracts-ccip/contracts/tokens/BaseERC20.so
 import {CrossChainToken} from "@chainlink/contracts-ccip/contracts/tokens/CrossChainToken.sol";
 import {OutcomeLog} from "../../src/base/OutcomeLog.sol";
 
+interface ICreateX {
+    function deployCreate3(bytes32 salt, bytes memory initCode) external payable returns (address);
+    function computeCreate3Address(bytes32 salt, address deployer) external view returns (address);
+}
+
 /// @notice Deploys a cross-chain ERC20 token (CrossChainToken) and records it in the address registry.
+/// @dev Set CREATE3_SALT_TAG (up to 11 bytes) to deploy through CreateX's CREATE3 instead, at an address that
+///      depends only on the deployer and the tag, so the same deployer and tag give the same address on every
+///      chain. The salt is sender-protected (only this deployer can use it) and carries no chain ID.
 contract DeployToken is Script {
+    ICreateX internal constant CREATEX = ICreateX(0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed);
+
     HelperConfig public helperConfig;
 
     struct TokenConfig {
@@ -82,7 +92,7 @@ contract DeployToken is Script {
             decimals: tokenConfig.decimals,
             ccipAdmin: tokenConfig.ccipAdmin
         });
-        CrossChainToken token = new CrossChainToken(params, broadcaster, address(0));
+        CrossChainToken token = _deploy(params, broadcaster);
         address tokenAddress = address(token);
         console.log(string.concat("Token deployed at: ", vm.toString(tokenAddress)));
         console.log(helperConfig.getExplorerUrl(chainId, "/address/", tokenAddress));
@@ -111,6 +121,32 @@ contract DeployToken is Script {
         DeploymentRecorder._logResolution(vm, string.concat(chainNameIdentifier, "_TOKEN"), tokenAddress);
         console.log("========================================");
         console.log("");
+    }
+
+    /// @dev Plain CREATE unless CREATE3_SALT_TAG is set. Through CreateX the constructor's msg.sender is a
+    ///      throwaway proxy, so the owner and CCIP admin are passed explicitly as the broadcaster.
+    function _deploy(BaseERC20.ConstructorParams memory params, address broadcaster)
+        internal
+        returns (CrossChainToken)
+    {
+        string memory tag = vm.envOr("CREATE3_SALT_TAG", string(""));
+        if (bytes(tag).length == 0) return new CrossChainToken(params, broadcaster, address(0));
+
+        require(bytes(tag).length <= 11, "CREATE3_SALT_TAG must be at most 11 bytes");
+        require(address(CREATEX).code.length != 0, "CreateX is not deployed on this chain");
+        if (params.ccipAdmin == address(0)) params.ccipAdmin = broadcaster;
+        bytes32 salt = bytes32(abi.encodePacked(broadcaster, bytes1(0x00), bytes11(bytes(tag))));
+        // CreateX guards a sender-protected salt without chain-ID protection as keccak256(abi.encode(sender, salt)).
+        address predicted = CREATEX.computeCreate3Address(keccak256(abi.encode(broadcaster, salt)), address(CREATEX));
+        console.log(string.concat("  CREATE3 salt:                 ", vm.toString(salt)));
+        console.log(string.concat("  CREATE3 address:              ", vm.toString(predicted)));
+        require(predicted.code.length == 0, "CREATE3 address already has code");
+
+        bytes memory initCode =
+            abi.encodePacked(type(CrossChainToken).creationCode, abi.encode(params, broadcaster, broadcaster));
+        address deployed = CREATEX.deployCreate3(salt, initCode);
+        require(deployed == predicted, "CREATE3 deployed at an unexpected address");
+        return CrossChainToken(deployed);
     }
 
     /// @dev Reads token parameters from env vars (with JSON config as fallback), logs them,
