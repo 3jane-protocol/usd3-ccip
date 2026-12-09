@@ -9,9 +9,6 @@ import {DeploymentRecorder} from "../utils/DeploymentRecorder.s.sol";
 import {RegistryWriter} from "../../src/utils/RegistryWriter.sol";
 import {OutcomeLog} from "../../src/base/OutcomeLog.sol";
 import {
-    BurnMintERC20PausableTransparent
-} from "@chainlink/contracts/src/v0.8/shared/token/ERC20/upgradeable/BurnMintERC20PausableTransparent.sol";
-import {
     BurnMintERC20Transparent
 } from "@chainlink/contracts/src/v0.8/shared/token/ERC20/upgradeable/BurnMintERC20Transparent.sol";
 import {
@@ -23,12 +20,13 @@ interface ICreateX {
     function computeCreate3Address(bytes32 salt, address deployer) external view returns (address);
 }
 
-/// @notice Deploys Chainlink's upgradeable, pausable BurnMint token behind an OpenZeppelin transparent proxy, with
+/// @notice Deploys Chainlink's upgradeable BurnMint token behind an OpenZeppelin transparent proxy, with
 ///         the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and
 ///         CREATE3_SALT_TAG: the same pair gives the same address on every chain. Records the proxy as the token.
 /// @dev The proxy's ProxyAdmin is owned by PROXY_ADMIN_OWNER from construction, so upgrade authority never passes
 ///      through the deployer. The deployer is the initial DEFAULT_ADMIN and ccipAdmin (register, then hand off) and
-///      gets no mint or burn role: the pool deploy grants those to the pool. PAUSER_ROLE is left unassigned.
+///      gets no mint or burn role: the pool deploy grants those to the pool. The token has no transfer pause; the
+///      bridge is stopped at the pools instead, by throttling their rate limits.
 ///
 /// Env: TOKEN_NAME TOKEN_SYMBOL TOKEN_DECIMALS TOKEN_MAX_SUPPLY TOKEN_PRE_MINT (script/input/token.json fallback),
 ///      CREATE3_SALT_TAG (required, up to 11 bytes), PROXY_ADMIN_OWNER (required).
@@ -79,7 +77,7 @@ contract DeployUpgradeableToken is Script {
         console.log(string.concat("Token (proxy) at:  ", vm.toString(predicted)));
         require(predicted.code.length == 0, "CREATE3 address already has code");
 
-        address implementation = address(new BurnMintERC20PausableTransparent());
+        address implementation = address(new BurnMintERC20Transparent());
         console.log(string.concat("Implementation:    ", vm.toString(implementation)));
         bytes memory init = abi.encodeCall(
             BurnMintERC20Transparent.initialize,
@@ -95,7 +93,7 @@ contract DeployUpgradeableToken is Script {
     }
 
     function _verify(address token, TokenConfig memory cfg, address deployer, address proxyAdminOwner) internal view {
-        BurnMintERC20PausableTransparent t = BurnMintERC20PausableTransparent(token);
+        BurnMintERC20Transparent t = BurnMintERC20Transparent(token);
         require(t.defaultAdmin() == deployer && t.getCCIPAdmin() == deployer, "unexpected initial admin");
         require(t.decimals() == cfg.decimals, "decimals mismatch");
         address proxyAdmin = address(uint160(uint256(vm.load(token, ERC1967Utils.ADMIN_SLOT))));

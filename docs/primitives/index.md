@@ -49,7 +49,7 @@ at [`catalog.json`](catalog.json). These pages are generated from the scripts an
 - [DeployLockReleaseTokenPool](deploy/DeployLockReleaseTokenPool.md) - Deploys a LockRelease token pool (paired with an ERC20 LockBox) and records it in the registry. _(write)_
 - [DeploySiloedLockReleaseTokenPool](deploy/DeploySiloedLockReleaseTokenPool.md) - Deploys a SiloedLockRelease token pool and records it in the registry. _(write)_
 - [DeployToken](deploy/DeployToken.md) - Deploys a cross-chain ERC20 token (CrossChainToken) and records it in the address registry. _(write)_
-- [DeployUpgradeableToken](deploy/DeployUpgradeableToken.md) - Deploys Chainlink's upgradeable, pausable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain. _(write)_
+- [DeployUpgradeableToken](deploy/DeployUpgradeableToken.md) - Deploys Chainlink's upgradeable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain. _(write)_
 
 ## dynamic-config
 

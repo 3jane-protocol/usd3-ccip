@@ -335,7 +335,7 @@ deploy-token: tools ## Deploy a cross-chain token on <CHAIN> (CHAIN= + KEYSTORE_
 	$(call require-evm-chain,$(CHAIN),$(NON_EVM_DEPLOY_HINT))
 	$(call run-deploy,script/deploy/DeployToken.s.sol)
 
-deploy-upgradeable-token: tools ## Deploy Chainlink's pausable upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)
+deploy-upgradeable-token: tools ## Deploy Chainlink's upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)
 	$(if $(CHAIN),,$(error CHAIN is required: make deploy-upgradeable-token CHAIN=<name> (env: CREATE3_SALT_TAG= PROXY_ADMIN_OWNER= TOKEN_NAME= ...)))
 	$(require-chain-config)
 	$(call require-evm-chain,$(CHAIN),$(NON_EVM_DEPLOY_HINT))
