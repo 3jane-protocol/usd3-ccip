@@ -2,8 +2,8 @@
   "generatedBy": "script/docs/gen-primitives.mjs",
   "note": "Generated from the script/ tree and the Makefile. Do not edit by hand; run `npm run docs:catalog`.",
   "counts": {
-    "primitives": 71,
-    "makeTargets": 31
+    "primitives": 72,
+    "makeTargets": 32
   },
   "primitives": [
     {
@@ -789,6 +789,27 @@
       ]
     },
     {
+      "name": "DeployUpgradeableToken",
+      "script": "script/deploy/DeployUpgradeableToken.s.sol",
+      "group": "deploy",
+      "description": "Deploys Chainlink's upgradeable, pausable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain.",
+      "modes": [
+        "eoa"
+      ],
+      "read_only": false,
+      "writes_onchain": true,
+      "destructive": false,
+      "inputs": [
+        "CREATE3_SALT_TAG",
+        "PROXY_ADMIN_OWNER",
+        "TOKEN_DECIMALS",
+        "TOKEN_MAX_SUPPLY",
+        "TOKEN_NAME",
+        "TOKEN_PRE_MINT",
+        "TOKEN_SYMBOL"
+      ]
+    },
+    {
       "name": "DeploySafe",
       "script": "script/governance/DeploySafe.s.sol",
       "group": "governance",
@@ -1260,6 +1281,10 @@
     {
       "target": "deploy-token",
       "help": "Deploy a cross-chain token on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1 source-verifies; FORCE_REDEPLOY=1 overrides the redeploy guard; GROUP= scopes to a token group)"
+    },
+    {
+      "target": "deploy-upgradeable-token",
+      "help": "Deploy Chainlink's pausable upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)"
     },
     {
       "target": "deploy-pool",

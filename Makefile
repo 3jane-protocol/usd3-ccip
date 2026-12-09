@@ -43,7 +43,7 @@ evm-version-flag = --evm-version $(call evm-version,$(1))
 GROUP_DIR := $(if $(GROUP),$(GROUP)/,)
 
 .DEFAULT_GOAL := help
-.PHONY: probe-chain adopt-token forget-deployment help tools discover discover-tokens add-chain add-lane remove-lane sync sync-preview sync-all sync-check doctor fmt-config clean-scratch snapshot-chain roles-check roles-check-all deploy-token deploy-pool deploy-lockbox deploy-lockrelease-pool deploy-siloed-pool deploy-new-chain preflight verify verify-args verify-execution
+.PHONY: probe-chain adopt-token forget-deployment help tools discover discover-tokens add-chain add-lane remove-lane sync sync-preview sync-all sync-check doctor fmt-config clean-scratch snapshot-chain roles-check roles-check-all deploy-token deploy-upgradeable-token deploy-pool deploy-lockbox deploy-lockrelease-pool deploy-siloed-pool deploy-new-chain preflight verify verify-args verify-execution
 
 # Deploy-time parameters are read by the forge scripts from the environment (vm.env*). Forward a value
 # passed on the make command line (make deploy-token TOKEN_NAME=...) to the forge subprocess; a value
@@ -334,6 +334,12 @@ deploy-token: tools ## Deploy a cross-chain token on <CHAIN> (CHAIN= + KEYSTORE_
 	$(require-chain-config)
 	$(call require-evm-chain,$(CHAIN),$(NON_EVM_DEPLOY_HINT))
 	$(call run-deploy,script/deploy/DeployToken.s.sol)
+
+deploy-upgradeable-token: tools ## Deploy Chainlink's pausable upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)
+	$(if $(CHAIN),,$(error CHAIN is required: make deploy-upgradeable-token CHAIN=<name> (env: CREATE3_SALT_TAG= PROXY_ADMIN_OWNER= TOKEN_NAME= ...)))
+	$(require-chain-config)
+	$(call require-evm-chain,$(CHAIN),$(NON_EVM_DEPLOY_HINT))
+	$(call run-deploy,script/deploy/DeployUpgradeableToken.s.sol)
 
 deploy-pool: tools ## Deploy a BurnMint token pool on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; token resolved from the registry, else TOKEN=; opt POOL_HOOKS=; VERIFY=1; FORCE_REDEPLOY=1; GROUP= scopes to a token group)
 	$(if $(CHAIN),,$(error CHAIN is required: make deploy-pool CHAIN=<name>))
