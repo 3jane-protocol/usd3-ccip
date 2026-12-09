@@ -792,7 +792,7 @@
       "name": "DeployUpgradeableToken",
       "script": "script/deploy/DeployUpgradeableToken.s.sol",
       "group": "deploy",
-      "description": "Deploys Chainlink's upgradeable, pausable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain.",
+      "description": "Deploys Chainlink's upgradeable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain.",
       "modes": [
         "eoa"
       ],
@@ -1284,7 +1284,7 @@
     },
     {
       "target": "deploy-upgradeable-token",
-      "help": "Deploy Chainlink's pausable upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)"
+      "help": "Deploy Chainlink's upgradeable BurnMint token behind a CREATE3 transparent proxy on <CHAIN> (CHAIN= + KEYSTORE_NAME= required; CREATE3_SALT_TAG= and PROXY_ADMIN_OWNER= required via env; token params via env TOKEN_NAME= TOKEN_SYMBOL= ...; VERIFY=1; GROUP=)"
     },
     {
       "target": "deploy-pool",

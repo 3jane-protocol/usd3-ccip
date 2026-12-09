@@ -11,7 +11,7 @@ destructive: false
 
 # DeployUpgradeableToken
 
-Deploys Chainlink's upgradeable, pausable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain.
+Deploys Chainlink's upgradeable BurnMint token behind an OpenZeppelin transparent proxy, with the proxy placed by CreateX CREATE3 so the token address depends only on the deployer and CREATE3_SALT_TAG: the same pair gives the same address on every chain.
 
 ## Inputs
 
