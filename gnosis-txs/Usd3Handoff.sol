@@ -2,8 +2,8 @@
 pragma solidity 0.8.24;
 
 import {console} from "forge-std/Script.sol";
-import {HelperConfig} from "../HelperConfig.s.sol";
-import {GnosisHelpers} from "../utils/GnosisHelpers.sol";
+import {HelperConfig} from "../script/HelperConfig.s.sol";
+import {GnosisHelpers} from "../script/utils/GnosisHelpers.sol";
 
 interface ITimelock {
     function getMinDelay() external view returns (uint256);
@@ -67,9 +67,14 @@ interface ICrossChainToken {
     function hasRole(bytes32 role, address account) external view returns (bool);
 }
 
-/// @notice Shared plumbing for the USD3 handoff timelock operations: preconditions on the timelock, the two
-///         Safe bundles (step 1 schedule, step 2 execute), and a fork simulation of the whole lifecycle.
-abstract contract Usd3TimelockOp is GnosisHelpers {
+/// @notice Shared plumbing for the USD3 handoff on one chain: the 24h and 7d timelock operations are scheduled in one
+///         Safe transaction and executed in two (each when its delay has passed), and the whole lifecycle is simulated
+///         on a fork as the Safe before any bundle is signed.
+///
+///           output/<name>-<chainId>-step1-schedule.json     Safe: 24h.scheduleBatch + 7d.scheduleBatch
+///           output/<name>-<chainId>-step2-execute-24h.json  Safe: 24h.executeBatch   (>= 24h after step 1)
+///           output/<name>-<chainId>-step3-execute-7d.json   Safe: 7d.executeBatch    (>= 7d after step 1)
+abstract contract Usd3Handoff is GnosisHelpers {
     address internal constant USD3 = 0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc;
     address internal constant SAFE = 0x33333333Bd7045F1A601A1E289D7AB21036fB5EF;
     address internal constant TIMELOCK_24H = 0x1dCcD4628d48a50C1A7adEA3848bcC869f08f8C2;
@@ -108,48 +113,79 @@ abstract contract Usd3TimelockOp is GnosisHelpers {
             .hashOperationBatch(op.targets, new uint256[](op.targets.length), op.payloads, bytes32(0), _salt(op));
     }
 
-    /// @dev Hook for state the simulation must stand in for (e.g. Chainlink's TAR proposal), run between the
-    ///      delay elapsing and step 2.
-    function _beforeExecuteSimulation() internal virtual {}
-
-    /// @notice Checks the timelock, writes both bundles, then simulates schedule -> delay -> execute as the Safe.
-    function _writeAndSimulate(Op memory op) internal {
-        ITimelock tl = ITimelock(op.timelock);
-        require(tl.getMinDelay() == op.delay, "timelock minDelay differs from the expected delay");
-        require(tl.hasRole(tl.PROPOSER_ROLE(), SAFE), "Safe is not a timelock proposer - cannot sign step 1");
-        require(tl.hasRole(tl.EXECUTOR_ROLE(), SAFE), "Safe is not a timelock executor - cannot sign step 2");
-        bytes32 id = _id(op);
-        require(!tl.isOperation(id), "operation already scheduled - step 1 has already landed");
-
-        string memory prefix = string.concat(op.name, "-", vm.toString(block.chainid));
-        string memory step1 = _writeBundle(
+    /// @notice Checks both timelocks, writes the three bundles, then simulates schedule -> 24h -> execute 24h -> 7d ->
+    ///         execute 7d as the Safe.
+    function _writeAndSimulate(string memory name, Op memory op24, Op memory op7) internal {
+        bytes32 id24 = _checkTimelock(op24);
+        bytes32 id7 = _checkTimelock(op7);
+        string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
+        string memory schedule = _writeBundle(
             string.concat(prefix, "-step1-schedule"),
-            _singleTxBundle(
-                SAFE, op.timelock, _timelockScheduleBatchData(op.targets, op.payloads, bytes32(0), _salt(op), op.delay)
+            string.concat(
+                _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE)),
+                _getGnosisTransaction(vm.toString(op24.timelock), vm.toString(_scheduleData(op24)), "0", false),
+                _getGnosisTransaction(vm.toString(op7.timelock), vm.toString(_scheduleData(op7)), "0", true)
             )
         );
-        string memory step2 = _writeBundle(
-            string.concat(prefix, "-step2-execute"),
+        string memory exec24 = _writeBundle(string.concat(prefix, "-step2-execute-24h"), _executeBundle(op24));
+        string memory exec7 = _writeBundle(string.concat(prefix, "-step3-execute-7d"), _executeBundle(op7));
+        console.log("Wrote", schedule);
+        console.log("Wrote", exec24);
+        console.log("Wrote", exec7);
+        console.log("24h operation id:", vm.toString(id24));
+        console.log("7d operation id: ", vm.toString(id7));
+        _simulate(schedule, exec24, exec7, op24, op7, id24, id7);
+    }
+
+    function _simulate(
+        string memory schedule,
+        string memory exec24,
+        string memory exec7,
+        Op memory op24,
+        Op memory op7,
+        bytes32 id24,
+        bytes32 id7
+    ) internal {
+        ITimelock tl24 = ITimelock(op24.timelock);
+        ITimelock tl7 = ITimelock(op7.timelock);
+        // forge-lint: disable-next-line(environment-read-across-mutation) - t0 is meant to be the pre-warp schedule time
+        uint256 t0 = block.timestamp;
+        console.log("=== Simulating step 1 (schedule both) ===");
+        _executeGnosisTransactionBundle(schedule);
+        require(tl24.isOperationPending(id24) && tl7.isOperationPending(id7), "SIM FAILED: not pending after schedule");
+        require(!tl24.isOperationReady(id24) && !tl7.isOperationReady(id7), "SIM FAILED: ready before the delay");
+
+        vm.warp(t0 + op24.delay + 1);
+        require(tl24.isOperationReady(id24) && !tl7.isOperationReady(id7), "SIM FAILED: wrong readiness after 24h");
+        console.log("=== Simulating step 2 (execute 24h) ===");
+        _executeGnosisTransactionBundle(exec24);
+        require(tl24.isOperationDone(id24), "SIM FAILED: 24h operation not done");
+
+        vm.warp(t0 + op7.delay + 1);
+        require(tl7.isOperationReady(id7), "SIM FAILED: 7d operation not ready after 7d");
+        console.log("=== Simulating step 3 (execute 7d) ===");
+        _executeGnosisTransactionBundle(exec7);
+        require(tl7.isOperationDone(id7), "SIM FAILED: 7d operation not done");
+    }
+
+    function _executeBundle(Op memory op) internal view returns (string memory) {
+        return
             _singleTxBundle(
                 SAFE, op.timelock, _timelockExecuteBatchData(op.targets, op.payloads, bytes32(0), _salt(op))
-            )
-        );
-        console.log("Wrote", step1);
-        console.log("Wrote", step2);
-        console.log("Timelock operation id:", vm.toString(id));
+            );
+    }
 
-        console.log("=== Simulating step 1 (schedule) ===");
-        _executeGnosisTransactionBundle(step1);
-        require(tl.isOperationPending(id), "SIM FAILED: operation not pending after schedule");
-        require(!tl.isOperationReady(id), "SIM FAILED: operation ready before the delay elapsed");
+    function _checkTimelock(Op memory op) internal view returns (bytes32 id) {
+        ITimelock tl = ITimelock(op.timelock);
+        require(tl.getMinDelay() == op.delay, "timelock minDelay differs from the expected delay");
+        require(tl.hasRole(tl.PROPOSER_ROLE(), SAFE), "Safe is not a timelock proposer");
+        require(tl.hasRole(tl.EXECUTOR_ROLE(), SAFE), "Safe is not a timelock executor");
+        id = _id(op);
+        require(!tl.isOperation(id), "operation already scheduled");
+    }
 
-        vm.warp(block.timestamp + op.delay + 1);
-        require(tl.isOperationReady(id), "SIM FAILED: operation not ready after the delay");
-        _beforeExecuteSimulation();
-
-        console.log("=== Simulating step 2 (execute) ===");
-        _executeGnosisTransactionBundle(step2);
-        require(tl.isOperationDone(id), "SIM FAILED: operation not done after execute");
+    function _scheduleData(Op memory op) internal pure returns (bytes memory) {
+        return _timelockScheduleBatchData(op.targets, op.payloads, bytes32(0), _salt(op), op.delay);
     }
 
     /// @dev Chainlink Ownable2Step has no pendingOwner getter: one of slots 0/1 is the owner, the other the
