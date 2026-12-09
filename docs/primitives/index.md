@@ -86,6 +86,13 @@ at [`catalog.json`](catalog.json). These pages are generated from the scripts an
 - [WithdrawFeeTokens](operations/WithdrawFeeTokens.md) - Withdraws accrued fee token balances from a token pool to a specified recipient. _(write, destructive)_
 - [WithdrawFromLockBox](operations/WithdrawFromLockBox.md) - Script to withdraw tokens from an ERC20LockBox _(write, destructive)_
 
+## other
+
+- [Usd3BaseTimelock24h](other/Usd3BaseTimelock24h.md) - Base, 24h timelock: takes ownership of the USD3 BurnMint pool and the TokenAdminRegistry admin role for Base USD3 (the deployer already registered the token and set the pool). _(read-only)_
+- [Usd3BaseTimelock7d](other/Usd3BaseTimelock7d.md) - Base, 7d timelock: accepts the Base USD3 DEFAULT_ADMIN_ROLE, completing the token handoff. _(read-only)_
+- [Usd3EthereumTimelock24h](other/Usd3EthereumTimelock24h.md) - Ethereum, 24h timelock: takes ownership of the USD3 LockRelease pool and the TokenAdminRegistry admin role for USD3, then points USD3 at the pool. _(read-only)_
+- [Usd3EthereumTimelock7d](other/Usd3EthereumTimelock7d.md) - Ethereum, 7d timelock: takes ownership of the USD3 lockbox. _(read-only)_
+
 ## ownership
 
 - [AcceptOwnership](ownership/AcceptOwnership.md) - Completes a two-step ownership transfer initiated by TransferOwnership for any Ownable contract (a token pool, pool hooks, or a lockbox). _(write)_
