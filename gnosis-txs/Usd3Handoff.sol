@@ -71,9 +71,10 @@ interface ICrossChainToken {
 ///         Safe transaction and executed in two (each when its delay has passed), and the whole lifecycle is simulated
 ///         on a fork as the Safe before any bundle is signed.
 ///
-///           output/<name>-<chainId>-step1-schedule.json     Safe: 24h.scheduleBatch + 7d.scheduleBatch
-///           output/<name>-<chainId>-step2-execute-24h.json  Safe: 24h.executeBatch   (>= 24h after step 1)
-///           output/<name>-<chainId>-step3-execute-7d.json   Safe: 7d.executeBatch    (>= 7d after step 1)
+///           output/<name>-<chainId>-step1-schedule.json     Safe: schedule every operation
+///           output/<name>-<chainId>-step2-execute-24h.json  Safe: execute the 24h operation   (>= 24h after step 1)
+///           output/<name>-<chainId>-step3-execute-7d.json   Safe: execute the 7d operation, then any late one
+///                                                                                              (>= 7d after step 1)
 abstract contract Usd3Handoff is GnosisHelpers {
     address internal constant USD3 = 0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc;
     address internal constant SAFE = 0x33333333Bd7045F1A601A1E289D7AB21036fB5EF;
@@ -113,75 +114,110 @@ abstract contract Usd3Handoff is GnosisHelpers {
             .hashOperationBatch(op.targets, new uint256[](op.targets.length), op.payloads, bytes32(0), _salt(op));
     }
 
-    /// @notice Checks both timelocks, writes the three bundles, then simulates schedule -> 24h -> execute 24h -> 7d ->
-    ///         execute 7d as the Safe.
-    function _writeAndSimulate(string memory name, Op memory op24, Op memory op7) internal {
-        bytes32 id24 = _checkTimelock(op24);
-        bytes32 id7 = _checkTimelock(op7);
+    /// @dev The operations of one chain's handoff. `late` is optional (empty targets = none): an operation on the 24h
+    ///      timelock scheduled with the 7d delay and executed in step 3 right after the 7d operation, for calls that
+    ///      must not take effect until the 7d powers have been handed off.
+    struct Plan {
+        Op op24;
+        Op op7;
+        Op late;
+    }
+
+    /// @notice Checks the timelocks, writes the three bundles, then simulates schedule -> 24h -> execute 24h -> 7d ->
+    ///         execute 7d (+ late) as the Safe.
+    function _writeAndSimulate(string memory name, Plan memory plan) internal {
+        bool hasLate = plan.late.targets.length != 0;
+        _checkTimelock(plan.op24);
+        _checkTimelock(plan.op7);
+        if (hasLate) _checkTimelock(plan.late);
         string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
-        string memory schedule = _writeBundle(
-            string.concat(prefix, "-step1-schedule"),
-            string.concat(
-                _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE)),
-                _getGnosisTransaction(vm.toString(op24.timelock), vm.toString(_scheduleData(op24)), "0", false),
-                _getGnosisTransaction(vm.toString(op7.timelock), vm.toString(_scheduleData(op7)), "0", true)
-            )
+        string memory header = _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE));
+
+        string memory schedule = string.concat(header, _scheduleTx(plan.op24, false));
+        if (hasLate) schedule = string.concat(schedule, _scheduleTx(plan.late, false));
+        schedule = _writeBundle(
+            string.concat(prefix, "-step1-schedule"), string.concat(schedule, _scheduleTx(plan.op7, true))
         );
-        string memory exec24 = _writeBundle(string.concat(prefix, "-step2-execute-24h"), _executeBundle(op24));
-        string memory exec7 = _writeBundle(string.concat(prefix, "-step3-execute-7d"), _executeBundle(op7));
+        string memory exec24 = _writeBundle(
+            string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(plan.op24, true))
+        );
+        string memory step3 = string.concat(header, _executeTx(plan.op7, !hasLate));
+        if (hasLate) step3 = string.concat(step3, _executeTx(plan.late, true));
+        step3 = _writeBundle(string.concat(prefix, "-step3-execute-7d"), step3);
         console.log("Wrote", schedule);
         console.log("Wrote", exec24);
-        console.log("Wrote", exec7);
-        console.log("24h operation id:", vm.toString(id24));
-        console.log("7d operation id: ", vm.toString(id7));
-        _simulate(schedule, exec24, exec7, op24, op7, id24, id7);
+        console.log("Wrote", step3);
+        _simulate(schedule, exec24, step3, plan, hasLate);
     }
 
     function _simulate(
         string memory schedule,
         string memory exec24,
-        string memory exec7,
-        Op memory op24,
-        Op memory op7,
-        bytes32 id24,
-        bytes32 id7
+        string memory step3,
+        Plan memory plan,
+        bool hasLate
     ) internal {
-        ITimelock tl24 = ITimelock(op24.timelock);
-        ITimelock tl7 = ITimelock(op7.timelock);
         // forge-lint: disable-next-line(environment-read-across-mutation) - t0 is meant to be the pre-warp schedule time
         uint256 t0 = block.timestamp;
-        console.log("=== Simulating step 1 (schedule both) ===");
+        console.log("=== Simulating step 1 (schedule) ===");
         _executeGnosisTransactionBundle(schedule);
-        require(tl24.isOperationPending(id24) && tl7.isOperationPending(id7), "SIM FAILED: not pending after schedule");
-        require(!tl24.isOperationReady(id24) && !tl7.isOperationReady(id7), "SIM FAILED: ready before the delay");
+        require(_pending(plan.op24) && _pending(plan.op7), "SIM FAILED: not pending after schedule");
+        require(!hasLate || _pending(plan.late), "SIM FAILED: late operation not pending after schedule");
+        require(!_ready(plan.op24) && !_ready(plan.op7), "SIM FAILED: ready before the delay");
 
-        vm.warp(t0 + op24.delay + 1);
-        require(tl24.isOperationReady(id24) && !tl7.isOperationReady(id7), "SIM FAILED: wrong readiness after 24h");
+        vm.warp(t0 + DELAY_24H + 1);
+        require(_ready(plan.op24) && !_ready(plan.op7), "SIM FAILED: wrong readiness after 24h");
+        require(!hasLate || !_ready(plan.late), "SIM FAILED: late operation ready after 24h");
         console.log("=== Simulating step 2 (execute 24h) ===");
         _executeGnosisTransactionBundle(exec24);
-        require(tl24.isOperationDone(id24), "SIM FAILED: 24h operation not done");
+        require(_done(plan.op24), "SIM FAILED: 24h operation not done");
+        _afterStep2Simulation();
 
-        vm.warp(t0 + op7.delay + 1);
-        require(tl7.isOperationReady(id7), "SIM FAILED: 7d operation not ready after 7d");
+        vm.warp(t0 + DELAY_7D + 1);
+        require(_ready(plan.op7), "SIM FAILED: 7d operation not ready after 7d");
         console.log("=== Simulating step 3 (execute 7d) ===");
-        _executeGnosisTransactionBundle(exec7);
-        require(tl7.isOperationDone(id7), "SIM FAILED: 7d operation not done");
+        _executeGnosisTransactionBundle(step3);
+        require(_done(plan.op7) && (!hasLate || _done(plan.late)), "SIM FAILED: step 3 operations not done");
     }
 
-    function _executeBundle(Op memory op) internal view returns (string memory) {
-        return
-            _singleTxBundle(
-                SAFE, op.timelock, _timelockExecuteBatchData(op.targets, op.payloads, bytes32(0), _salt(op))
-            );
+    /// @dev Hook for chain-specific checks of the state between step 2 and step 3.
+    function _afterStep2Simulation() internal virtual {}
+
+    function _pending(Op memory op) internal view returns (bool) {
+        return ITimelock(op.timelock).isOperationPending(_id(op));
     }
 
-    function _checkTimelock(Op memory op) internal view returns (bytes32 id) {
+    function _ready(Op memory op) internal view returns (bool) {
+        return ITimelock(op.timelock).isOperationReady(_id(op));
+    }
+
+    function _done(Op memory op) internal view returns (bool) {
+        return ITimelock(op.timelock).isOperationDone(_id(op));
+    }
+
+    function _scheduleTx(Op memory op, bool isLast) internal pure returns (string memory) {
+        return _getGnosisTransaction(vm.toString(op.timelock), vm.toString(_scheduleData(op)), "0", isLast);
+    }
+
+    function _executeTx(Op memory op, bool isLast) internal pure returns (string memory) {
+        return _getGnosisTransaction(
+            vm.toString(op.timelock),
+            vm.toString(_timelockExecuteBatchData(op.targets, op.payloads, bytes32(0), _salt(op))),
+            "0",
+            isLast
+        );
+    }
+
+    /// @dev The timelock's own minimum delay must be the one expected for it; an operation may use a longer delay.
+    function _checkTimelock(Op memory op) internal view {
         ITimelock tl = ITimelock(op.timelock);
-        require(tl.getMinDelay() == op.delay, "timelock minDelay differs from the expected delay");
+        uint256 expected = op.timelock == TIMELOCK_24H ? DELAY_24H : DELAY_7D;
+        require(tl.getMinDelay() == expected, "timelock minDelay differs from the expected delay");
+        require(op.delay >= expected, "operation delay below the timelock minimum");
         require(tl.hasRole(tl.PROPOSER_ROLE(), SAFE), "Safe is not a timelock proposer");
         require(tl.hasRole(tl.EXECUTOR_ROLE(), SAFE), "Safe is not a timelock executor");
-        id = _id(op);
-        require(!tl.isOperation(id), "operation already scheduled");
+        require(!tl.isOperation(_id(op)), "operation already scheduled");
+        console.log(string.concat(op.name, " operation id: ", vm.toString(_id(op))));
     }
 
     function _scheduleData(Op memory op) internal pure returns (bytes memory) {

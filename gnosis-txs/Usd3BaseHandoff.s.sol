@@ -10,7 +10,7 @@ import {ICrossChainToken, IOwnable, IPool, ITokenAdminRegistry, Usd3Handoff} fro
 /// @notice Base handoff, three Safe transactions:
 ///           step 1: schedule both operations
 ///           step 2 (>= 24h): 24h timelock runs pool.acceptOwnership(), TAR.acceptAdminRole(token)
-///           step 3 (>= 7d):  7d timelock runs token.acceptDefaultAdminTransfer()
+///           step 3 (>= 7d):  7d timelock runs token.acceptDefaultAdminTransfer(). Execute before Ethereum's step 3.
 ///         The token's ProxyAdmin is owned by the 7d timelock from deploy, so upgrades need no handoff.
 ///
 /// Usage (no broadcast - writes ./output/*.json and simulates):
@@ -57,15 +57,17 @@ contract Usd3BaseHandoff is Usd3Handoff {
             "deployer holds MINTER_ROLE or BURNER_ROLE"
         );
 
-        Op memory op24 = _op("USD3-base-24h", TIMELOCK_24H, DELAY_24H, 2);
-        op24.targets[0] = pool;
-        op24.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
-        op24.targets[1] = address(tar);
-        op24.payloads[1] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (address(token)));
-        Op memory op7 = _op("USD3-base-7d", TIMELOCK_7D, DELAY_7D, 1);
-        op7.targets[0] = address(token);
-        op7.payloads[0] = abi.encodeCall(ICrossChainToken.acceptDefaultAdminTransfer, ());
-        _writeAndSimulate("USD3-base-handoff", op24, op7);
+        Plan memory plan;
+        plan.op24 = _op("USD3-base-24h", TIMELOCK_24H, DELAY_24H, 2);
+        plan.op24.targets[0] = pool;
+        plan.op24.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
+        plan.op24.targets[1] = address(tar);
+        plan.op24.payloads[1] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (address(token)));
+        plan.op7 = _op("USD3-base-7d", TIMELOCK_7D, DELAY_7D, 1);
+        plan.op7.targets[0] = address(token);
+        plan.op7.payloads[0] = abi.encodeCall(ICrossChainToken.acceptDefaultAdminTransfer, ());
+        plan.late = _op("", TIMELOCK_24H, DELAY_24H, 0);
+        _writeAndSimulate("USD3-base-handoff", plan);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
         cfg = tar.getTokenConfig(address(token));
