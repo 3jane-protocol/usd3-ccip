@@ -18,7 +18,6 @@ Deploys a cross-chain ERC20 token (CrossChainToken) and records it in the addres
 | Env var | Description |
 | --- | --- |
 | `CCIP_ADMIN_ADDRESS` | See the script header. |
-| `CREATE3_SALT_TAG` | See the script header. |
 | `ROLES_RECIPIENT` | See the script header. |
 | `TOKEN_DECIMALS` | See the script header. |
 | `TOKEN_MAX_SUPPLY` | See the script header. |
