@@ -1,7 +1,7 @@
 ---
-name: Usd3EthereumTimelock7d
-script: script/gnosis-txs/Usd3EthereumTimelock7d.s.sol
-group: other
+name: Usd3BaseTimelock24h
+script: script/gnosis-txs/Usd3BaseTimelock24h.s.sol
+group: gnosis-txs
 type: reference
 modes: [read]
 read_only: true
@@ -9,9 +9,9 @@ writes_onchain: false
 destructive: false
 ---
 
-# Usd3EthereumTimelock7d
+# Usd3BaseTimelock24h
 
-Ethereum, 7d timelock: takes ownership of the USD3 lockbox.
+Base, 24h timelock: takes ownership of the USD3 BurnMint pool and the TokenAdminRegistry admin role for Base USD3 (the deployer already registered the token and set the pool).
 
 ## Inputs
 
@@ -19,7 +19,7 @@ No environment inputs; resolves everything from the chain config and address reg
 
 ## Reference
 
-- Script: [`script/gnosis-txs/Usd3EthereumTimelock7d.s.sol`](../../../script/gnosis-txs/Usd3EthereumTimelock7d.s.sol)
+- Script: [`script/gnosis-txs/Usd3BaseTimelock24h.s.sol`](../../../script/gnosis-txs/Usd3BaseTimelock24h.s.sol)
 - Modes: read
 - Read-only: true | Writes on-chain: false | Destructive: false
 

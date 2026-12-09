@@ -1,7 +1,7 @@
 ---
 name: Usd3BaseTimelock7d
 script: script/gnosis-txs/Usd3BaseTimelock7d.s.sol
-group: other
+group: gnosis-txs
 type: reference
 modes: [read]
 read_only: true
