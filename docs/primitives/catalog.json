@@ -2,7 +2,7 @@
   "generatedBy": "script/docs/gen-primitives.mjs",
   "note": "Generated from the script/ tree and the Makefile. Do not edit by hand; run `npm run docs:catalog`.",
   "counts": {
-    "primitives": 72,
+    "primitives": 77,
     "makeTargets": 32
   },
   "primitives": [
@@ -808,6 +808,71 @@
         "TOKEN_PRE_MINT",
         "TOKEN_SYMBOL"
       ]
+    },
+    {
+      "name": "Usd3BaseTimelock24h",
+      "script": "script/gnosis-txs/Usd3BaseTimelock24h.s.sol",
+      "group": "gnosis-txs",
+      "description": "Base, 24h timelock: takes ownership of the USD3 BurnMint pool and the TokenAdminRegistry admin role for Base USD3 (the deployer already registered the token and set the pool).",
+      "modes": [
+        "read"
+      ],
+      "read_only": true,
+      "writes_onchain": false,
+      "destructive": false,
+      "inputs": []
+    },
+    {
+      "name": "Usd3BaseTimelock7d",
+      "script": "script/gnosis-txs/Usd3BaseTimelock7d.s.sol",
+      "group": "gnosis-txs",
+      "description": "Base, 7d timelock: accepts the Base USD3 DEFAULT_ADMIN_ROLE, completing the token handoff.",
+      "modes": [
+        "read"
+      ],
+      "read_only": true,
+      "writes_onchain": false,
+      "destructive": false,
+      "inputs": []
+    },
+    {
+      "name": "Usd3BridgeRateLimits",
+      "script": "script/gnosis-txs/Usd3BridgeRateLimits.s.sol",
+      "group": "gnosis-txs",
+      "description": "Emergency bridge stop for the USD3 lane on the current chain: two direct Safe bundles (no timelock), as the pool's rateLimitAdmin.",
+      "modes": [
+        "read"
+      ],
+      "read_only": true,
+      "writes_onchain": false,
+      "destructive": false,
+      "inputs": []
+    },
+    {
+      "name": "Usd3EthereumTimelock24h",
+      "script": "script/gnosis-txs/Usd3EthereumTimelock24h.s.sol",
+      "group": "gnosis-txs",
+      "description": "Ethereum, 24h timelock: takes ownership of the USD3 LockRelease pool and the TokenAdminRegistry admin role for USD3, then points USD3 at the pool.",
+      "modes": [
+        "read"
+      ],
+      "read_only": true,
+      "writes_onchain": false,
+      "destructive": false,
+      "inputs": []
+    },
+    {
+      "name": "Usd3EthereumTimelock7d",
+      "script": "script/gnosis-txs/Usd3EthereumTimelock7d.s.sol",
+      "group": "gnosis-txs",
+      "description": "Ethereum, 7d timelock: takes ownership of the USD3 lockbox.",
+      "modes": [
+        "read"
+      ],
+      "read_only": true,
+      "writes_onchain": false,
+      "destructive": false,
+      "inputs": []
     },
     {
       "name": "DeploySafe",
