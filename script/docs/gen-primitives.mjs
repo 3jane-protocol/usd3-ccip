@@ -71,6 +71,7 @@ const GROUPS = [
   ["script/configure", "configure"],
   ["script/operations", "operations"],
   ["script/governance", "governance"],
+  ["script/gnosis-txs", "gnosis-txs"],
   ["script/config", "config-plane"],
   ["script/diagnostics", "diagnostics"],
 ];
