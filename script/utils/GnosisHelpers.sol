@@ -22,8 +22,8 @@ interface ITimelockBatch {
 }
 
 /// @notice Writes Safe Transaction Builder bundles and simulates them on the current fork as the Safe.
-/// @dev Ported from ether.fi cash-v3 `scripts/utils/GnosisHelpers.sol`. Bundles go to `output/`; the
-///      per-proposal scripts that use this live in `script/gnosis-txs/`.
+/// @dev Ported from ether.fi cash-v3 `scripts/utils/GnosisHelpers.sol`. A per-proposal script builds its calls,
+///      writes them with `_writeBundle` to `output/`, then replays them with `_executeGnosisTransactionBundle`.
 abstract contract GnosisHelpers is Script {
     /// @notice Runs every transaction in a bundle as its Safe, reverting on the first failure.
     function _executeGnosisTransactionBundle(string memory transactionPath) internal {
