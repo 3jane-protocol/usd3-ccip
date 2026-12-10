@@ -11,7 +11,7 @@ import {TokenPool} from "@chainlink/contracts-ccip/contracts/pools/TokenPool.sol
 import {HelperConfig} from "../../script/HelperConfig.s.sol";
 
 /// @notice Fork tests for the live USD3 deployment: replay the committed output/ Safe bundles as the Safe (step 1,
-///         then after 24h step 2 and, on Ethereum, step 3) and bridge in both directions on the forked chain. Chainlink's
+///         then step 2 after 24h) and bridge in both directions on the forked chain. Chainlink's
 ///         off-chain delivery is stood in for by calling the pool as the router's registered OffRamp.
 /// @dev Skipped unless the chain's RPC env var is set (ETHEREUM_MAINNET_RPC_URL, ETHEREUM_MAINNET_BASE_1_RPC_URL).
 ///      Meant for the window between the deployer's handoff transactions and the Safe executing the bundles; once
@@ -55,21 +55,14 @@ abstract contract Usd3ForkBase is Test {
         return true;
     }
 
-    /// @dev Replays output/<name>-<chainId>-step1-schedule, then after 24h step2-execute-24h and step3-open (if the
-    ///      chain has one), as the Safe.
+    /// @dev Replays output/<name>-<chainId>-step1-schedule.json, then after 24h step2-execute-24h.json, as the Safe.
     function _executeHandoffBundles(string memory name) internal {
         string memory prefix = string.concat(vm.projectRoot(), "/output/", name, "-", vm.toString(block.chainid));
         uint256 t0 = block.timestamp;
         _executeBundle(string.concat(prefix, "-step1-schedule.json"));
         vm.warp(t0 + 1 days + 1);
         _executeBundle(string.concat(prefix, "-step2-execute-24h.json"));
-        _afterStep2();
-        string memory open = string.concat(prefix, "-step3-open.json");
-        if (vm.exists(open)) _executeBundle(open);
     }
-
-    /// @dev Chain-specific checks after step 2, before the lane is opened.
-    function _afterStep2() internal virtual {}
 
     function _executeBundle(string memory path) internal {
         string memory json = vm.readFile(path);

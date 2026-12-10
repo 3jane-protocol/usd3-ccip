@@ -68,14 +68,12 @@ interface ICrossChainToken {
     function hasRole(bytes32 role, address account) external view returns (bool);
 }
 
-/// @notice Shared plumbing for the USD3 handoff on one chain. Everything goes through the 24h timelock: one Safe
-///         transaction schedules it, and the operations execute once the delay has passed. The whole lifecycle is
-///         simulated on a fork as the Safe before any bundle is signed.
+/// @notice Shared plumbing for the USD3 handoff on one chain: one 24h-timelock operation, scheduled by one Safe
+///         transaction and executed by another once the delay has passed. The whole lifecycle is simulated on a fork
+///         as the Safe before any bundle is signed.
 ///
-///           output/<name>-<chainId>-step1-schedule.json     Safe: schedule every operation
-///           output/<name>-<chainId>-step2-execute-24h.json  Safe: execute the handoff operation (>= 24h after step 1)
-///           output/<name>-<chainId>-step3-open.json         Safe: execute the open operation, if any, after the
-///                                                           live state has been checked (>= 24h after step 1)
+///           output/<name>-<chainId>-step1-schedule.json     Safe: schedule the handoff operation
+///           output/<name>-<chainId>-step2-execute-24h.json  Safe: execute it (>= 24h after step 1)
 abstract contract Usd3Handoff is GnosisHelpers {
     address internal constant USD3 = 0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc;
     address internal constant SAFE = 0x33333333Bd7045F1A601A1E289D7AB21036fB5EF;
@@ -110,66 +108,29 @@ abstract contract Usd3Handoff is GnosisHelpers {
             .hashOperationBatch(op.targets, new uint256[](op.targets.length), op.payloads, bytes32(0), _salt(op));
     }
 
-    /// @dev `open` is optional (empty targets = none): the call that opens the lane, kept in its own operation so it
-    ///      is executed only after the handed-off state has been checked.
-    struct Plan {
-        Op handoff;
-        Op open;
-    }
-
-    /// @notice Checks the timelock, writes the bundles, then simulates schedule -> 24h -> execute handoff -> execute
-    ///         open as the Safe.
-    function _writeAndSimulate(string memory name, Plan memory plan) internal {
-        bool hasOpen = plan.open.targets.length != 0;
-        _checkTimelock(plan.handoff);
-        if (hasOpen) _checkTimelock(plan.open);
+    /// @notice Checks the timelock, writes both bundles, then simulates schedule -> 24h -> execute as the Safe.
+    function _writeAndSimulate(string memory name, Op memory op) internal {
+        _checkTimelock(op);
         string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
         string memory header = _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE));
-
-        string memory schedule = string.concat(header, _scheduleTx(plan.handoff, !hasOpen));
-        if (hasOpen) schedule = string.concat(schedule, _scheduleTx(plan.open, true));
-        schedule = _writeBundle(string.concat(prefix, "-step1-schedule"), schedule);
-        string memory handoff =
-            _writeBundle(string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(plan.handoff)));
+        string memory schedule =
+            _writeBundle(string.concat(prefix, "-step1-schedule"), string.concat(header, _scheduleTx(op)));
+        string memory execute =
+            _writeBundle(string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(op)));
         console.log("Wrote", schedule);
-        console.log("Wrote", handoff);
-        string memory open;
-        if (hasOpen) {
-            open = _writeBundle(string.concat(prefix, "-step3-open"), string.concat(header, _executeTx(plan.open)));
-            console.log("Wrote", open);
-        }
-        _simulate(schedule, handoff, open, plan, hasOpen);
-    }
+        console.log("Wrote", execute);
 
-    function _simulate(
-        string memory schedule,
-        string memory handoff,
-        string memory open,
-        Plan memory plan,
-        bool hasOpen
-    ) internal {
         // forge-lint: disable-next-line(environment-read-across-mutation) - t0 is meant to be the pre-warp schedule time
         uint256 t0 = block.timestamp;
         console.log("=== Simulating step 1 (schedule) ===");
         _executeGnosisTransactionBundle(schedule);
-        require(_pending(plan.handoff) && !_ready(plan.handoff), "SIM FAILED: handoff not pending after schedule");
-        require(!hasOpen || (_pending(plan.open) && !_ready(plan.open)), "SIM FAILED: open not pending after schedule");
-
+        require(_pending(op) && !_ready(op), "SIM FAILED: not pending after schedule");
         vm.warp(t0 + DELAY_24H + 1);
-        require(_ready(plan.handoff) && (!hasOpen || _ready(plan.open)), "SIM FAILED: not ready after 24h");
-        console.log("=== Simulating step 2 (execute handoff) ===");
-        _executeGnosisTransactionBundle(handoff);
-        require(_done(plan.handoff), "SIM FAILED: handoff operation not done");
-        _afterStep2Simulation();
-        if (hasOpen) {
-            console.log("=== Simulating step 3 (open) ===");
-            _executeGnosisTransactionBundle(open);
-            require(_done(plan.open), "SIM FAILED: open operation not done");
-        }
+        require(_ready(op), "SIM FAILED: not ready after 24h");
+        console.log("=== Simulating step 2 (execute) ===");
+        _executeGnosisTransactionBundle(execute);
+        require(_done(op), "SIM FAILED: operation not done");
     }
-
-    /// @dev Hook for chain-specific checks of the handed-off state before the open operation.
-    function _afterStep2Simulation() internal virtual {}
 
     function _pending(Op memory op) internal view returns (bool) {
         return ITimelock(TIMELOCK_24H).isOperationPending(_id(op));
@@ -183,8 +144,8 @@ abstract contract Usd3Handoff is GnosisHelpers {
         return ITimelock(TIMELOCK_24H).isOperationDone(_id(op));
     }
 
-    function _scheduleTx(Op memory op, bool isLast) internal pure returns (string memory) {
-        return _getGnosisTransaction(vm.toString(TIMELOCK_24H), vm.toString(_scheduleData(op)), "0", isLast);
+    function _scheduleTx(Op memory op) internal pure returns (string memory) {
+        return _getGnosisTransaction(vm.toString(TIMELOCK_24H), vm.toString(_scheduleData(op)), "0", true);
     }
 
     function _executeTx(Op memory op) internal pure returns (string memory) {

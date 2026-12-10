@@ -46,17 +46,16 @@ contract Usd3EthereumHandoff is Usd3Handoff {
         require(cfg.administrator == address(0), "USD3 already has a TAR administrator");
         require(cfg.pendingAdministrator == TIMELOCK_24H, "TAR pending administrator is not the 24h timelock");
 
-        Plan memory plan;
-        plan.handoff = _op("USD3-ethereum-handoff", 4);
-        plan.handoff.targets[0] = pool;
-        plan.handoff.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
-        plan.handoff.targets[1] = lockBox;
-        plan.handoff.payloads[1] = abi.encodeCall(IOwnable.acceptOwnership, ());
-        plan.handoff.targets[2] = address(tar);
-        plan.handoff.payloads[2] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (USD3));
-        plan.handoff.targets[3] = address(tar);
-        plan.handoff.payloads[3] = abi.encodeCall(ITokenAdminRegistry.setPool, (USD3, pool));
-        _writeAndSimulate("USD3-ethereum-handoff", plan);
+        Op memory handoff = _op("USD3-ethereum-handoff", 4);
+        handoff.targets[0] = pool;
+        handoff.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
+        handoff.targets[1] = lockBox;
+        handoff.payloads[1] = abi.encodeCall(IOwnable.acceptOwnership, ());
+        handoff.targets[2] = address(tar);
+        handoff.payloads[2] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (USD3));
+        handoff.targets[3] = address(tar);
+        handoff.payloads[3] = abi.encodeCall(ITokenAdminRegistry.setPool, (USD3, pool));
+        _writeAndSimulate("USD3-ethereum-handoff", handoff);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
         cfg = tar.getTokenConfig(USD3);

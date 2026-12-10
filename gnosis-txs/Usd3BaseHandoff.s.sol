@@ -10,7 +10,7 @@ import {ICrossChainToken, IOwnable, IPool, ITokenAdminRegistry, Usd3Handoff} fro
 /// @notice Base handoff to the 24h timelock, two Safe transactions:
 ///           step 1: schedule the handoff operation
 ///           step 2 (>= 24h): pool.acceptOwnership(), TAR.acceptAdminRole(token), token.acceptDefaultAdminTransfer().
-///                            Execute before Ethereum's step 3 opens the lane.
+///                            Execute before Ethereum's step 2, which opens the lane.
 ///         The token's ProxyAdmin is owned by the 7d timelock from deploy, so upgrades stay behind 7 days. The token
 ///         admin moves to the 7d timelock later, in a separate handoff.
 ///
@@ -58,15 +58,14 @@ contract Usd3BaseHandoff is Usd3Handoff {
             "deployer holds MINTER_ROLE or BURNER_ROLE"
         );
 
-        Plan memory plan;
-        plan.handoff = _op("USD3-base-handoff", 3);
-        plan.handoff.targets[0] = pool;
-        plan.handoff.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
-        plan.handoff.targets[1] = address(tar);
-        plan.handoff.payloads[1] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (address(token)));
-        plan.handoff.targets[2] = address(token);
-        plan.handoff.payloads[2] = abi.encodeCall(ICrossChainToken.acceptDefaultAdminTransfer, ());
-        _writeAndSimulate("USD3-base-handoff", plan);
+        Op memory handoff = _op("USD3-base-handoff", 3);
+        handoff.targets[0] = pool;
+        handoff.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
+        handoff.targets[1] = address(tar);
+        handoff.payloads[1] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (address(token)));
+        handoff.targets[2] = address(token);
+        handoff.payloads[2] = abi.encodeCall(ICrossChainToken.acceptDefaultAdminTransfer, ());
+        _writeAndSimulate("USD3-base-handoff", handoff);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
         cfg = tar.getTokenConfig(address(token));
