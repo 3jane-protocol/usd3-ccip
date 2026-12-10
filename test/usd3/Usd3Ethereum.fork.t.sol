@@ -38,17 +38,6 @@ contract Usd3EthereumForkTest is Usd3ForkBase {
         if (TokenPool(s_pool).owner() != TIMELOCK_24H) _executeHandoffBundles("USD3-ethereum-handoff");
     }
 
-    /// @dev After step 2 the 24h timelock holds everything but no pool is set: the lane is closed.
-    function _afterStep2() internal override {
-        ITokenAdminRegistryView.TokenConfig memory cfg = s_tar.getTokenConfig(s_token);
-        assertEq(cfg.administrator, TIMELOCK_24H, "TAR admin after step 2");
-        assertEq(cfg.tokenPool, address(0), "lane open after step 2");
-        assertEq(ILockBoxView(s_lockBox).owner(), TIMELOCK_24H, "lockbox owner after step 2");
-        address user = _fund("closedLaneSender", AMOUNT);
-        vm.expectRevert();
-        this.sendFrom(user, AMOUNT);
-    }
-
     function test_handoffEndState() public view {
         _assertPoolHandedOff();
         ITokenAdminRegistryView.TokenConfig memory cfg = s_tar.getTokenConfig(s_token);

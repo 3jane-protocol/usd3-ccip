@@ -6,28 +6,16 @@ import {HelperConfig} from "../script/HelperConfig.s.sol";
 import {ILockBox, ILockReleasePool, IOwnable, IPool, ITokenAdminRegistry, Usd3Handoff} from "./Usd3Handoff.sol";
 
 /// @title Usd3EthereumHandoff
-/// @notice Ethereum handoff to the 24h timelock, three Safe transactions:
-///           step 1: schedule the handoff and open operations
-///           step 2 (>= 24h): pool.acceptOwnership(), lockBox.acceptOwnership(), TAR.acceptAdminRole(USD3).
-///                            The lane stays closed.
-///           step 3 (>= 24h, after the state check and Base step 2): TAR.setPool(USD3, pool) opens the lane.
-/// @dev The lockbox moves to the 7d timelock later, in a separate handoff.
+/// @notice Ethereum handoff to the 24h timelock, two Safe transactions:
+///           step 1: schedule the handoff operation
+///           step 2 (>= 24h): pool.acceptOwnership(), lockBox.acceptOwnership(), TAR.acceptAdminRole(USD3), then
+///                            TAR.setPool(USD3, pool), which opens the lane. Execute after Base step 2.
+/// @dev setPool runs last in the same batch: the 24h timelock is the TAR administrator by then, and if any accept
+///      fails the batch reverts with the lane still closed. The lockbox moves to the 7d timelock later.
 ///
 /// Usage (no broadcast - writes ./output/*.json and simulates):
 ///   forge script gnosis-txs/Usd3EthereumHandoff.s.sol --rpc-url $ETHEREUM_MAINNET_RPC_URL
 contract Usd3EthereumHandoff is Usd3Handoff {
-    ITokenAdminRegistry internal s_tar;
-    address internal s_lockBox;
-
-    /// @dev After step 2 the 24h timelock holds everything, but the lane must still be closed.
-    function _afterStep2Simulation() internal view override {
-        ITokenAdminRegistry.TokenConfig memory cfg = s_tar.getTokenConfig(USD3);
-        require(cfg.administrator == TIMELOCK_24H, "SIM FAILED: 24h timelock does not administer USD3 after step 2");
-        require(cfg.tokenPool == address(0), "SIM FAILED: lane open after step 2");
-        require(IOwnable(s_lockBox).owner() == TIMELOCK_24H, "SIM FAILED: lockbox owner is not the 24h timelock");
-        console.log("  after step 2: 24h owns pool + lockbox and administers USD3, no pool set - the lane is closed");
-    }
-
     function run() external {
         require(block.chainid == ETHEREUM, "Ethereum only");
         s_hc = new HelperConfig();
@@ -59,18 +47,15 @@ contract Usd3EthereumHandoff is Usd3Handoff {
         require(cfg.pendingAdministrator == TIMELOCK_24H, "TAR pending administrator is not the 24h timelock");
 
         Plan memory plan;
-        plan.handoff = _op("USD3-ethereum-handoff", 3);
+        plan.handoff = _op("USD3-ethereum-handoff", 4);
         plan.handoff.targets[0] = pool;
         plan.handoff.payloads[0] = abi.encodeCall(IOwnable.acceptOwnership, ());
         plan.handoff.targets[1] = lockBox;
         plan.handoff.payloads[1] = abi.encodeCall(IOwnable.acceptOwnership, ());
         plan.handoff.targets[2] = address(tar);
         plan.handoff.payloads[2] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (USD3));
-        plan.open = _op("USD3-ethereum-open", 1);
-        plan.open.targets[0] = address(tar);
-        plan.open.payloads[0] = abi.encodeCall(ITokenAdminRegistry.setPool, (USD3, pool));
-        s_tar = tar;
-        s_lockBox = lockBox;
+        plan.handoff.targets[3] = address(tar);
+        plan.handoff.payloads[3] = abi.encodeCall(ITokenAdminRegistry.setPool, (USD3, pool));
         _writeAndSimulate("USD3-ethereum-handoff", plan);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
