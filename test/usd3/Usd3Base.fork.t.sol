@@ -42,7 +42,7 @@ contract Usd3BaseForkTest is Usd3ForkBase {
     function test_handoffEndState() public view {
         _assertPoolHandedOff();
         IBaseUsd3 token = IBaseUsd3(s_token);
-        assertEq(token.defaultAdmin(), TIMELOCK_7D, "token default admin");
+        assertEq(token.defaultAdmin(), TIMELOCK_24H, "token default admin");
         (address pending,) = token.pendingDefaultAdmin();
         assertEq(pending, address(0), "no pending admin transfer");
         assertEq(token.getCCIPAdmin(), TIMELOCK_24H, "ccipAdmin");

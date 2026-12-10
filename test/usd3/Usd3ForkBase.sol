@@ -11,7 +11,7 @@ import {TokenPool} from "@chainlink/contracts-ccip/contracts/pools/TokenPool.sol
 import {HelperConfig} from "../../script/HelperConfig.s.sol";
 
 /// @notice Fork tests for the live USD3 deployment: replay the committed output/ Safe bundles as the Safe (step 1,
-///         then step 2 after 24h, then step 3 after 7d) and bridge in both directions on the forked chain. Chainlink's
+///         then after 24h step 2 and, on Ethereum, step 3) and bridge in both directions on the forked chain. Chainlink's
 ///         off-chain delivery is stood in for by calling the pool as the router's registered OffRamp.
 /// @dev Skipped unless the chain's RPC env var is set (ETHEREUM_MAINNET_RPC_URL, ETHEREUM_MAINNET_BASE_1_RPC_URL).
 ///      Meant for the window between the deployer's handoff transactions and the Safe executing the bundles; once
@@ -55,7 +55,8 @@ abstract contract Usd3ForkBase is Test {
         return true;
     }
 
-    /// @dev Replays output/<name>-<chainId>-step{1,2,3}-*.json as the Safe with the timelock delays in between.
+    /// @dev Replays output/<name>-<chainId>-step1-schedule, then after 24h step2-execute-24h and step3-open (if the
+    ///      chain has one), as the Safe.
     function _executeHandoffBundles(string memory name) internal {
         string memory prefix = string.concat(vm.projectRoot(), "/output/", name, "-", vm.toString(block.chainid));
         uint256 t0 = block.timestamp;
@@ -63,11 +64,11 @@ abstract contract Usd3ForkBase is Test {
         vm.warp(t0 + 1 days + 1);
         _executeBundle(string.concat(prefix, "-step2-execute-24h.json"));
         _afterStep2();
-        vm.warp(t0 + 7 days + 1);
-        _executeBundle(string.concat(prefix, "-step3-execute-7d.json"));
+        string memory open = string.concat(prefix, "-step3-open.json");
+        if (vm.exists(open)) _executeBundle(open);
     }
 
-    /// @dev Chain-specific checks between step 2 and step 3.
+    /// @dev Chain-specific checks after step 2, before the lane is opened.
     function _afterStep2() internal virtual {}
 
     function _executeBundle(string memory path) internal {
@@ -142,7 +143,12 @@ abstract contract Usd3ForkBase is Test {
         assertEq(router, address(s_router), "pool router");
         assertEq(rateLimitAdmin, SAFE, "rateLimitAdmin");
         assertEq(feeAdmin, SAFE, "feeAdmin");
-        assertTrue(TokenPool(s_pool).isRemotePool(s_remoteSelector, abi.encode(s_remotePool)), "remote pool");
+        uint64[] memory chains = TokenPool(s_pool).getSupportedChains();
+        assertEq(chains.length, 1, "exactly one lane");
+        assertEq(chains[0], s_remoteSelector, "lane is to the remote chain");
+        bytes[] memory pools = TokenPool(s_pool).getRemotePools(s_remoteSelector);
+        assertEq(pools.length, 1, "exactly one remote pool");
+        assertEq(pools[0], abi.encode(s_remotePool), "remote pool");
         assertEq(TokenPool(s_pool).getRemoteToken(s_remoteSelector), abi.encode(s_remoteToken), "remote token");
     }
 }

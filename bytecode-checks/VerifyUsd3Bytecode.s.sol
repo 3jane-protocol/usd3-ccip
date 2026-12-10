@@ -31,7 +31,7 @@ contract VerifyUsd3Bytecode is Script, BytecodeChecker {
     uint256 internal constant BASE = 8453;
     uint8 internal constant DECIMALS = 6;
     address internal constant TIMELOCK_7D = 0x3D3C41419Ab401cd25055E8f9421D7D96d887885;
-    /// @dev The deployer passed to the token's initialize() through the proxy constructor; it holds no roles now.
+    /// @dev The initial admin passed to the token's initialize() through the proxy constructor.
     address internal constant DEPLOYER = 0x1226858E04b9d077258F153275613734421cD06B;
 
     function run() external {
