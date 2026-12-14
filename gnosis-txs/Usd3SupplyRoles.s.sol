@@ -18,10 +18,12 @@ interface IRoleGrant {
 ///           Ethereum: lockbox owner -> 7d.
 ///           Base:     token DEFAULT_ADMIN -> 7d; 0x1B54 becomes a 7d executor, matching Ethereum.
 ///
-///         Three Safe transactions per chain:
+///         Safe transactions:
 ///           step 1: schedule the 24h operation and the 7d operation (the 7d one only accepts what 24h offers)
-///           step 2 (>= 24h): execute the 24h operation
-///           step 3 (>= 7d):  execute the 7d operation
+///           Ethereum step 2 (>= 7d): execute the 24h operation, then the 7d operation
+///           Base step 2 (>= 24h): execute the 24h operation; step 3 (>= 7d): execute the 7d operation.
+///             Base cannot merge them: acceptDefaultAdminTransfer needs the transfer's schedule strictly in the past,
+///             so it reverts in the block that began it, even with a zero admin delay.
 ///
 /// Usage (no broadcast - writes ./output/*.json and simulates the full lifecycle):
 ///   forge script gnosis-txs/Usd3SupplyRoles.s.sol --rpc-url $ETHEREUM_MAINNET_RPC_URL
@@ -131,9 +133,9 @@ contract Usd3SupplyRoles is Usd3Handoff {
         return _getGnosisTransaction(vm.toString(timelock), vm.toString(data), "0", isLast);
     }
 
-    function _executeTx(address timelock, Op memory op) internal pure returns (string memory) {
+    function _executeTx(address timelock, Op memory op, bool isLast) internal pure returns (string memory) {
         bytes memory data = _timelockExecuteBatchData(op.targets, op.payloads, bytes32(0), _salt7(op));
-        return _getGnosisTransaction(vm.toString(timelock), vm.toString(data), "0", true);
+        return _getGnosisTransaction(vm.toString(timelock), vm.toString(data), "0", isLast);
     }
 
     function _writeAndSimulateBoth(string memory name, Op memory op24, Op memory op7d) internal {
@@ -147,27 +149,39 @@ contract Usd3SupplyRoles is Usd3Handoff {
                 _scheduleTx(TIMELOCK_7D, op7d, DELAY_7D, true)
             )
         );
-        string memory step2 = _writeBundle(
-            string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(TIMELOCK_24H, op24))
-        );
-        string memory step3 = _writeBundle(
-            string.concat(prefix, "-step3-execute-7d"), string.concat(header, _executeTx(TIMELOCK_7D, op7d))
-        );
         console.log("Wrote", step1);
-        console.log("Wrote", step2);
-        console.log("Wrote", step3);
-
         // forge-lint: disable-next-line(environment-read-across-mutation) - t0 is meant to be the pre-warp schedule time
         uint256 t0 = block.timestamp;
         _executeGnosisTransactionBundle(step1);
         require(ITimelock(TIMELOCK_24H).isOperationPending(_idOf(op24)), "SIM FAILED: 24h op not pending");
         require(ITimelock(TIMELOCK_7D).isOperationPending(_idOf(op7d)), "SIM FAILED: 7d op not pending");
-        vm.warp(t0 + DELAY_24H + 1);
-        _executeGnosisTransactionBundle(step2);
+
+        if (block.chainid == ETHEREUM) {
+            string memory step2 = _writeBundle(
+                string.concat(prefix, "-step2-execute"),
+                string.concat(header, _executeTx(TIMELOCK_24H, op24, false), _executeTx(TIMELOCK_7D, op7d, true))
+            );
+            console.log("Wrote", step2);
+            vm.warp(t0 + DELAY_7D - 1);
+            require(!ITimelock(TIMELOCK_7D).isOperationReady(_idOf(op7d)), "SIM FAILED: 7d op ready early");
+            vm.warp(t0 + DELAY_7D + 1);
+            _executeGnosisTransactionBundle(step2);
+        } else {
+            string memory step2 = _writeBundle(
+                string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(TIMELOCK_24H, op24, true))
+            );
+            string memory step3 = _writeBundle(
+                string.concat(prefix, "-step3-execute-7d"), string.concat(header, _executeTx(TIMELOCK_7D, op7d, true))
+            );
+            console.log("Wrote", step2);
+            console.log("Wrote", step3);
+            vm.warp(t0 + DELAY_24H + 1);
+            _executeGnosisTransactionBundle(step2);
+            require(!ITimelock(TIMELOCK_7D).isOperationReady(_idOf(op7d)), "SIM FAILED: 7d op ready after 24h");
+            vm.warp(t0 + DELAY_7D + 1);
+            _executeGnosisTransactionBundle(step3);
+        }
         require(ITimelock(TIMELOCK_24H).isOperationDone(_idOf(op24)), "SIM FAILED: 24h op not done");
-        require(!ITimelock(TIMELOCK_7D).isOperationReady(_idOf(op7d)), "SIM FAILED: 7d op ready after 24h");
-        vm.warp(t0 + DELAY_7D + 1);
-        _executeGnosisTransactionBundle(step3);
         require(ITimelock(TIMELOCK_7D).isOperationDone(_idOf(op7d)), "SIM FAILED: 7d op not done");
     }
 
