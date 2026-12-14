@@ -23,6 +23,10 @@ interface ITimelock {
     function isOperationDone(bytes32 id) external view returns (bool);
 }
 
+interface ISafeNonce {
+    function nonce() external view returns (uint256);
+}
+
 interface IOwnable {
     function owner() external view returns (address);
     function acceptOwnership() external;
@@ -72,8 +76,8 @@ interface ICrossChainToken {
 ///         transaction and executed by another once the delay has passed. The whole lifecycle is simulated on a fork
 ///         as the Safe before any bundle is signed.
 ///
-///           output/<name>-<chainId>-step1-schedule.json     Safe: schedule the handoff operation
-///           output/<name>-<chainId>-step2-execute-24h.json  Safe: execute it (>= 24h after step 1)
+///           output/bundle-1-usd3-handoff/<chain>-nonce-<n>-schedule.json       Safe: schedule the handoff operation
+///           output/bundle-1-usd3-handoff/<chain>-nonce-<n+1>-execute-24h.json  Safe: execute it (>= 24h after step 1)
 abstract contract Usd3Handoff is GnosisHelpers {
     address internal constant USD3 = 0x056B269Eb1f75477a8666ae8C7fE01b64dD55eCc;
     address internal constant SAFE = 0x33333333Bd7045F1A601A1E289D7AB21036fB5EF;
@@ -109,14 +113,13 @@ abstract contract Usd3Handoff is GnosisHelpers {
     }
 
     /// @notice Checks the timelock, writes both bundles, then simulates schedule -> 24h -> execute as the Safe.
-    function _writeAndSimulate(string memory name, Op memory op) internal {
+    function _writeAndSimulate(Op memory op) internal {
         _checkTimelock(op);
-        string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
         string memory header = _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE));
         string memory schedule =
-            _writeBundle(string.concat(prefix, "-step1-schedule"), string.concat(header, _scheduleTx(op)));
+            _bundleFile("bundle-1-usd3-handoff", 0, "schedule", string.concat(header, _scheduleTx(op)));
         string memory execute =
-            _writeBundle(string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(op)));
+            _bundleFile("bundle-1-usd3-handoff", 1, "execute-24h", string.concat(header, _executeTx(op)));
         console.log("Wrote", schedule);
         console.log("Wrote", execute);
 
@@ -130,6 +133,27 @@ abstract contract Usd3Handoff is GnosisHelpers {
         console.log("=== Simulating step 2 (execute) ===");
         _executeGnosisTransactionBundle(execute);
         require(_done(op), "SIM FAILED: operation not done");
+    }
+
+    /// @dev Writes output/<folder>/<chain>-nonce-<n>-<action>.json, pretty-printed, where n is the Safe's current
+    ///      nonce plus `offset`: the nonce the bundle is expected to execute at if nothing else lands first.
+    function _bundleFile(string memory folder, uint256 offset, string memory action, string memory json)
+        internal
+        returns (string memory path)
+    {
+        string memory dir = string.concat("./output/", folder);
+        vm.createDir(dir, true);
+        path = string.concat(
+            dir,
+            "/",
+            block.chainid == ETHEREUM ? "ethereum" : "base",
+            "-nonce-",
+            vm.toString(ISafeNonce(SAFE).nonce() + offset),
+            "-",
+            action,
+            ".json"
+        );
+        vm.writeJson(json, path);
     }
 
     function _pending(Op memory op) internal view returns (bool) {

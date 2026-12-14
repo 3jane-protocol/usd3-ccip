@@ -55,13 +55,13 @@ abstract contract Usd3ForkBase is Test {
         return true;
     }
 
-    /// @dev Replays output/<name>-<chainId>-step1-schedule.json, then after 24h step2-execute-24h.json, as the Safe.
-    function _executeHandoffBundles(string memory name) internal {
-        string memory prefix = string.concat(vm.projectRoot(), "/output/", name, "-", vm.toString(block.chainid));
+    /// @dev Replays output/bundle-1-usd3-handoff/<schedule>, then after 24h <execute>, as the Safe.
+    function _executeHandoffBundles(string memory schedule, string memory execute) internal {
+        string memory dir = string.concat(vm.projectRoot(), "/output/bundle-1-usd3-handoff/");
         uint256 t0 = block.timestamp;
-        _executeBundle(string.concat(prefix, "-step1-schedule.json"));
+        _executeBundle(string.concat(dir, schedule));
         vm.warp(t0 + 1 days + 1);
-        _executeBundle(string.concat(prefix, "-step2-execute-24h.json"));
+        _executeBundle(string.concat(dir, execute));
     }
 
     function _executeBundle(string memory path) internal {

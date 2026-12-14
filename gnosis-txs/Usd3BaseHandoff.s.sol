@@ -14,7 +14,7 @@ import {ICrossChainToken, IOwnable, IPool, ITokenAdminRegistry, Usd3Handoff} fro
 ///         The token's ProxyAdmin is owned by the 7d timelock from deploy, so upgrades stay behind 7 days. The token
 ///         admin moves to the 7d timelock later, in a separate handoff.
 ///
-/// Usage (no broadcast - writes ./output/*.json and simulates):
+/// Usage (no broadcast - writes ./output/bundle-1-usd3-handoff/*.json and simulates):
 ///   forge script gnosis-txs/Usd3BaseHandoff.s.sol --rpc-url $ETHEREUM_MAINNET_BASE_1_RPC_URL
 contract Usd3BaseHandoff is Usd3Handoff {
     bytes32 internal constant DEFAULT_ADMIN_ROLE = 0x00;
@@ -65,7 +65,7 @@ contract Usd3BaseHandoff is Usd3Handoff {
         handoff.payloads[1] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (address(token)));
         handoff.targets[2] = address(token);
         handoff.payloads[2] = abi.encodeCall(ICrossChainToken.acceptDefaultAdminTransfer, ());
-        _writeAndSimulate("USD3-base-handoff", handoff);
+        _writeAndSimulate(handoff);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
         cfg = tar.getTokenConfig(address(token));

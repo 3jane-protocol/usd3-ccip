@@ -36,7 +36,9 @@ contract Usd3BaseForkTest is Usd3ForkBase {
 
     function setUp() public {
         if (!_setUpFork("ETHEREUM_MAINNET_BASE_1_RPC_URL", BASE)) return;
-        if (IOwnableView(s_pool).owner() != TIMELOCK_24H) _executeHandoffBundles("USD3-base-handoff");
+        if (IOwnableView(s_pool).owner() != TIMELOCK_24H) {
+            _executeHandoffBundles("base-nonce-1-schedule.json", "base-nonce-2-execute-24h.json");
+        }
     }
 
     function test_handoffEndState() public view {

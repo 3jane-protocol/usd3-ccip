@@ -25,13 +25,14 @@ interface IRoleGrant {
 ///             Base cannot merge them: acceptDefaultAdminTransfer needs the transfer's schedule strictly in the past,
 ///             so it reverts in the block that began it, even with a zero admin delay.
 ///
-/// Usage (no broadcast - writes ./output/USD3-supply-roles/*.json and simulates the full lifecycle):
+/// Usage (no broadcast - writes ./output/bundle-2-usd3-supply-roles/*.json and simulates the full lifecycle):
 ///   forge script gnosis-txs/Usd3SupplyRoles.s.sol --rpc-url $ETHEREUM_MAINNET_RPC_URL
 ///   forge script gnosis-txs/Usd3SupplyRoles.s.sol --rpc-url $ETHEREUM_MAINNET_BASE_1_RPC_URL
 contract Usd3SupplyRoles is Usd3Handoff {
     address internal constant RESPONSE_WALLET = 0x48c59b01Af01515E69460B6B5b55E557E914941d;
     address internal constant EXECUTOR_EOA = 0x1B542b6Ab19f169204a7226b3a452C98038bd384;
     uint256 internal constant DELAY_7D = 7 days;
+    string internal constant BUNDLE = "bundle-2-usd3-supply-roles";
     bytes32 internal constant EXECUTOR_ROLE = keccak256("EXECUTOR_ROLE");
 
     function run() external {
@@ -86,7 +87,7 @@ contract Usd3SupplyRoles is Usd3Handoff {
         console.log(string.concat(op24.name, " id: ", vm.toString(_idOf(op24))));
         console.log(string.concat(op7d.name, " id: ", vm.toString(_idOf(op7d))));
 
-        _writeAndSimulateBoth(name, op24, op7d);
+        _writeAndSimulateBoth(op24, op7d);
 
         // forge-lint: disable-next-line(unused-return) - the router is unchanged by the batch
         (, rateLimitAdmin, feeAdmin) = IPool(pool).getDynamicConfig();
@@ -138,19 +139,12 @@ contract Usd3SupplyRoles is Usd3Handoff {
         return _getGnosisTransaction(vm.toString(timelock), vm.toString(data), "0", isLast);
     }
 
-    /// @dev Each proposal gets its own folder under output/, pretty-printed for review.
-    function _writeBundleFile(string memory name, string memory json) internal returns (string memory path) {
-        string memory dir = "./output/USD3-supply-roles";
-        vm.createDir(dir, true);
-        path = string.concat(dir, "/", name, ".json");
-        vm.writeJson(json, path);
-    }
-
-    function _writeAndSimulateBoth(string memory name, Op memory op24, Op memory op7d) internal {
-        string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
+    function _writeAndSimulateBoth(Op memory op24, Op memory op7d) internal {
         string memory header = _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE));
-        string memory step1 = _writeBundleFile(
-            string.concat(prefix, "-step1-schedule"),
+        string memory step1 = _bundleFile(
+            BUNDLE,
+            0,
+            "schedule-24h-7d",
             string.concat(
                 header,
                 _scheduleTx(TIMELOCK_24H, op24, DELAY_24H, false),
@@ -165,8 +159,10 @@ contract Usd3SupplyRoles is Usd3Handoff {
         require(ITimelock(TIMELOCK_7D).isOperationPending(_idOf(op7d)), "SIM FAILED: 7d op not pending");
 
         if (block.chainid == ETHEREUM) {
-            string memory step2 = _writeBundleFile(
-                string.concat(prefix, "-step2-execute"),
+            string memory step2 = _bundleFile(
+                BUNDLE,
+                1,
+                "execute-24h-7d",
                 string.concat(header, _executeTx(TIMELOCK_24H, op24, false), _executeTx(TIMELOCK_7D, op7d, true))
             );
             console.log("Wrote", step2);
@@ -175,12 +171,10 @@ contract Usd3SupplyRoles is Usd3Handoff {
             vm.warp(t0 + DELAY_7D + 1);
             _executeGnosisTransactionBundle(step2);
         } else {
-            string memory step2 = _writeBundleFile(
-                string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(TIMELOCK_24H, op24, true))
-            );
-            string memory step3 = _writeBundleFile(
-                string.concat(prefix, "-step3-execute-7d"), string.concat(header, _executeTx(TIMELOCK_7D, op7d, true))
-            );
+            string memory step2 =
+                _bundleFile(BUNDLE, 1, "execute-24h", string.concat(header, _executeTx(TIMELOCK_24H, op24, true)));
+            string memory step3 =
+                _bundleFile(BUNDLE, 2, "execute-7d", string.concat(header, _executeTx(TIMELOCK_7D, op7d, true)));
             console.log("Wrote", step2);
             console.log("Wrote", step3);
             vm.warp(t0 + DELAY_24H + 1);

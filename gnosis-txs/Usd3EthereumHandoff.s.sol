@@ -13,7 +13,7 @@ import {ILockBox, ILockReleasePool, IOwnable, IPool, ITokenAdminRegistry, Usd3Ha
 /// @dev setPool runs last in the same batch: the 24h timelock is the TAR administrator by then, and if any accept
 ///      fails the batch reverts with the lane still closed. The lockbox moves to the 7d timelock later.
 ///
-/// Usage (no broadcast - writes ./output/*.json and simulates):
+/// Usage (no broadcast - writes ./output/bundle-1-usd3-handoff/*.json and simulates):
 ///   forge script gnosis-txs/Usd3EthereumHandoff.s.sol --rpc-url $ETHEREUM_MAINNET_RPC_URL
 contract Usd3EthereumHandoff is Usd3Handoff {
     function run() external {
@@ -55,7 +55,7 @@ contract Usd3EthereumHandoff is Usd3Handoff {
         handoff.payloads[2] = abi.encodeCall(ITokenAdminRegistry.acceptAdminRole, (USD3));
         handoff.targets[3] = address(tar);
         handoff.payloads[3] = abi.encodeCall(ITokenAdminRegistry.setPool, (USD3, pool));
-        _writeAndSimulate("USD3-ethereum-handoff", handoff);
+        _writeAndSimulate(handoff);
 
         require(IOwnable(pool).owner() == TIMELOCK_24H, "SIM FAILED: pool owner is not the 24h timelock");
         cfg = tar.getTokenConfig(USD3);

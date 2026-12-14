@@ -35,7 +35,9 @@ contract Usd3EthereumForkTest is Usd3ForkBase {
         if (!_setUpFork("ETHEREUM_MAINNET_RPC_URL", ETHEREUM)) return;
         s_lockBox = s_hc.getDeployedLockBox(ETHEREUM);
         s_tar = ITokenAdminRegistryView(s_hc.getNetworkConfig(ETHEREUM).tokenAdminRegistry);
-        if (TokenPool(s_pool).owner() != TIMELOCK_24H) _executeHandoffBundles("USD3-ethereum-handoff");
+        if (TokenPool(s_pool).owner() != TIMELOCK_24H) {
+            _executeHandoffBundles("ethereum-nonce-461-schedule.json", "ethereum-nonce-462-execute-24h.json");
+        }
     }
 
     function test_handoffEndState() public view {
