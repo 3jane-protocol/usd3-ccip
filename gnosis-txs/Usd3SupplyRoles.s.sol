@@ -25,7 +25,7 @@ interface IRoleGrant {
 ///             Base cannot merge them: acceptDefaultAdminTransfer needs the transfer's schedule strictly in the past,
 ///             so it reverts in the block that began it, even with a zero admin delay.
 ///
-/// Usage (no broadcast - writes ./output/*.json and simulates the full lifecycle):
+/// Usage (no broadcast - writes ./output/USD3-supply-roles/*.json and simulates the full lifecycle):
 ///   forge script gnosis-txs/Usd3SupplyRoles.s.sol --rpc-url $ETHEREUM_MAINNET_RPC_URL
 ///   forge script gnosis-txs/Usd3SupplyRoles.s.sol --rpc-url $ETHEREUM_MAINNET_BASE_1_RPC_URL
 contract Usd3SupplyRoles is Usd3Handoff {
@@ -138,10 +138,18 @@ contract Usd3SupplyRoles is Usd3Handoff {
         return _getGnosisTransaction(vm.toString(timelock), vm.toString(data), "0", isLast);
     }
 
+    /// @dev Each proposal gets its own folder under output/, pretty-printed for review.
+    function _writeBundleFile(string memory name, string memory json) internal returns (string memory path) {
+        string memory dir = "./output/USD3-supply-roles";
+        vm.createDir(dir, true);
+        path = string.concat(dir, "/", name, ".json");
+        vm.writeJson(json, path);
+    }
+
     function _writeAndSimulateBoth(string memory name, Op memory op24, Op memory op7d) internal {
         string memory prefix = string.concat(name, "-", vm.toString(block.chainid));
         string memory header = _getGnosisHeader(vm.toString(block.chainid), vm.toString(SAFE));
-        string memory step1 = _writeBundle(
+        string memory step1 = _writeBundleFile(
             string.concat(prefix, "-step1-schedule"),
             string.concat(
                 header,
@@ -157,7 +165,7 @@ contract Usd3SupplyRoles is Usd3Handoff {
         require(ITimelock(TIMELOCK_7D).isOperationPending(_idOf(op7d)), "SIM FAILED: 7d op not pending");
 
         if (block.chainid == ETHEREUM) {
-            string memory step2 = _writeBundle(
+            string memory step2 = _writeBundleFile(
                 string.concat(prefix, "-step2-execute"),
                 string.concat(header, _executeTx(TIMELOCK_24H, op24, false), _executeTx(TIMELOCK_7D, op7d, true))
             );
@@ -167,10 +175,10 @@ contract Usd3SupplyRoles is Usd3Handoff {
             vm.warp(t0 + DELAY_7D + 1);
             _executeGnosisTransactionBundle(step2);
         } else {
-            string memory step2 = _writeBundle(
+            string memory step2 = _writeBundleFile(
                 string.concat(prefix, "-step2-execute-24h"), string.concat(header, _executeTx(TIMELOCK_24H, op24, true))
             );
-            string memory step3 = _writeBundle(
+            string memory step3 = _writeBundleFile(
                 string.concat(prefix, "-step3-execute-7d"), string.concat(header, _executeTx(TIMELOCK_7D, op7d, true))
             );
             console.log("Wrote", step2);
